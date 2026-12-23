@@ -5,7 +5,7 @@
  * React Native / Expo, Node scripts, and tests. Seed content is passed in as a
  * plain object (import the JSON file directly — Next and Metro both support it).
  *
- *   import seeds from "./app-seeds.json";
+ *   import seeds from "../data/app-seeds.json";
  *   const sg = new SeedGenerator({ content: seeds, seed: 42 });
  *   sg.fullName; sg.email(); sg.quote; sg.quotes(3, "islamic");
  *   sg.itemsToList(10, createFakeUser);
@@ -13,7 +13,8 @@
 
 // ─── JSON file shape (compatible with the C# app-seeds.json) ───
 
-export type QuoteCategory = "motivational" | "islamic";
+export const QUOTE_CATEGORIES = ["motivational", "islamic"] as const;
+export type QuoteCategory = (typeof QUOTE_CATEGORIES)[number];
 
 export interface SeedJsonContent {
   // string (not QuoteCategory) because JSON imports widen literals to string
@@ -77,21 +78,42 @@ const trimChars = (s: string) => s.replace(/^[\s,.]+|[\s,.]+$/g, "");
 function parseLatin(paragraph: string): SeededLatin {
   return {
     paragraph,
+    // Split after . ! or ? when a capital letter follows, even with no space ("nisl.Id").
     sentences: paragraph
-      .split(". ")
-      .map(trimChars)
+      .split(/(?<=[.!?])\s*(?=[A-Z])/)
+      .map((s) => s.trim())
       .filter(Boolean)
-      .map((s) => s + "."),
-    words: paragraph.split(" ").map(trimChars).filter(Boolean),
+      .map((s) => (/[.!?]$/.test(s) ? s : s + ".")),
+    words: paragraph.split(/[\s.,!?;:]+/).map(trimChars).filter(Boolean),
   };
 }
 
+function parseCategory(raw: string | undefined, quote: string): QuoteCategory | undefined {
+  if (raw === undefined) return undefined;
+  if ((QUOTE_CATEGORIES as readonly string[]).includes(raw)) return raw as QuoteCategory;
+  throw new Error(
+    `Unknown quote category "${raw}" for quote "${quote}". Expected one of: ${QUOTE_CATEGORIES.join(", ")}`
+  );
+}
+
+/** Normalizing is done once per content object, so fork() stays cheap. */
+const normalizedCache = new WeakMap<SeedJsonContent, NormalizedContent>();
+
 function normalize(c: SeedJsonContent): NormalizedContent {
+  let n = normalizedCache.get(c);
+  if (!n) {
+    n = normalizeUncached(c);
+    normalizedCache.set(c, n);
+  }
+  return n;
+}
+
+function normalizeUncached(c: SeedJsonContent): NormalizedContent {
   return {
     quotes: c.Quotes.map((q) => ({
       quote: q.jsonQuote,
       author: q.jsonAuthor,
-      category: q.jsonCategory as QuoteCategory | undefined,
+      category: parseCategory(q.jsonCategory, q.jsonQuote),
     })),
     latin: c.Latin.map((l) => parseLatin(l.jsonParagraph)),
     addresses: c.Addresses.map((a) => ({
@@ -118,21 +140,83 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/** FNV-1a: turns a fork name into a number, so fork seeds are stable. */
+function hashString(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+// ─── Country formats ───
+
+/** Patterns: `#` is any digit 0–9, `@` is a digit 2–9 (for leading digits). */
+interface CountryFormat {
+  zip: string;
+  phone: string;
+  /** House number before the street ("12 Main Street"), as in the US. */
+  numberFirst?: boolean;
+}
+
+const COUNTRY_FORMATS: Record<string, CountryFormat> = {
+  sweden: { zip: "@## ##", phone: "07#-### ## ##" },
+  norway: { zip: "####", phone: "@## ## ###" },
+  denmark: { zip: "@###", phone: "@# ## ## ##" },
+  finland: { zip: "#####", phone: "04# ### ####" },
+  germany: { zip: "#####", phone: "015# ########" },
+  usa: { zip: "#####", phone: "(@##) @##-####", numberFirst: true },
+};
+
+const DEFAULT_FORMAT: CountryFormat = { zip: "@####", phone: "7## ### ###" };
+
+const formatFor = (country: string): CountryFormat =>
+  COUNTRY_FORMATS[country.trim().toLowerCase()] ?? DEFAULT_FORMAT;
+
 // ─── Generator ───
 
 export class SeedGenerator {
+  private readonly content: SeedJsonContent;
   private readonly c: NormalizedContent;
   private readonly rand: () => number;
+  /** The seed this generator was made with; undefined when unseeded. */
+  readonly seed?: number;
 
   constructor({ content, seed }: SeedGeneratorOptions) {
+    this.content = content;
     this.c = normalize(content);
+    this.seed = seed;
     this.rand = seed === undefined ? Math.random : mulberry32(seed);
+  }
+
+  /**
+   * A separate generator for one kind of data (e.g. "users", "orders").
+   * Its output depends only on the parent's seed and the name, so adding a
+   * field to one factory no longer shifts the values of every other table.
+   * An unseeded generator gives unseeded forks.
+   */
+  fork(name: string): SeedGenerator {
+    return new SeedGenerator({
+      content: this.content,
+      seed: this.seed === undefined ? undefined : (hashString(name) ^ this.seed) >>> 0,
+    });
   }
 
   // ── Core random (same semantics as System.Random.Next: max exclusive) ──
 
   next(min: number, max: number): number {
     return Math.floor(this.rand() * (max - min)) + min;
+  }
+
+  /** Random integer where both min and max can be returned. */
+  int(min: number, max: number): number {
+    return this.next(min, max + 1);
+  }
+
+  /** Fills a pattern: `#` → digit 0–9, `@` → digit 2–9. */
+  private digits(pattern: string): string {
+    return pattern.replace(/[#@]/g, (ch) => String(ch === "#" ? this.next(0, 10) : this.next(2, 10)));
   }
 
   private pick<T>(list: readonly T[]): T {
@@ -164,23 +248,37 @@ export class SeedGenerator {
     return this.pick(adr.cities);
   }
 
-  streetAddress(country?: string): string {
-    const adr = country ? this.findCountry(country) : this.pick(this.c.addresses);
-    return `${this.pick(adr.streets)} ${this.next(1, 100)}`;
+  private street(adr: Address): string {
+    const street = this.pick(adr.streets);
+    const nr = this.next(1, 100);
+    return formatFor(adr.country).numberFirst ? `${nr} ${street}` : `${street} ${nr}`;
   }
 
-  /** Full address where street, city and country belong together. */
+  streetAddress(country?: string): string {
+    return this.street(country ? this.findCountry(country) : this.pick(this.c.addresses));
+  }
+
+  /**
+   * Full address where street, city, zip code and country belong together.
+   * zipCode is a string in the country's format (e.g. "123 45" for Sweden).
+   */
   address(country?: string) {
     const adr = country ? this.findCountry(country) : this.pick(this.c.addresses);
     return {
-      street: `${this.pick(adr.streets)} ${this.next(1, 100)}`,
-      zipCode: this.zipCode,
+      street: this.street(adr),
+      zipCode: this.zipCodeIn(adr.country),
       city: this.pick(adr.cities),
       country: adr.country,
     };
   }
 
+  /** Generic 5-digit zip code (number). Use zipCodeIn(country) for a real format. */
   get zipCode() { return this.next(10101, 100000); }
+
+  /** Zip code in the country's format, e.g. "123 45" (Sweden), "0150" (Norway). */
+  zipCodeIn(country: string): string {
+    return this.digits(formatFor(country).zip);
+  }
 
   // ── Emails and phones ──
 
@@ -192,6 +290,11 @@ export class SeedGenerator {
 
   get phoneNr() {
     return `${this.next(700, 800)} ${this.next(100, 1000)} ${this.next(100, 1000)}`;
+  }
+
+  /** Phone number in the country's format, e.g. "070-123 45 67" (Sweden). */
+  phoneNrIn(country: string): string {
+    return this.digits(formatFor(country).phone);
   }
 
   // ── Quotes ──
@@ -237,7 +340,16 @@ export class SeedGenerator {
     const year = a === b ? a : this.next(Math.min(a, b), Math.max(a, b));
     const month = this.next(0, 12);
     const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    return new Date(Date.UTC(year, month, this.next(1, daysInMonth + 1)));
+    return new Date(
+      Date.UTC(
+        year,
+        month,
+        this.next(1, daysInMonth + 1),
+        this.next(0, 24),
+        this.next(0, 60),
+        this.next(0, 60)
+      )
+    );
   }
 
   /** Random date between two dates (handy for created_at columns). */
@@ -265,6 +377,36 @@ export class SeedGenerator {
   }
 
   fromList<T>(items: readonly T[]): T { return this.pick(items); }
+
+  /** A shuffled copy; the input list is not changed. */
+  shuffle<T>(items: readonly T[]): T[] {
+    return this.uniqueIndexPickedFromList(items.length, items);
+  }
+
+  /**
+   * Picks a key with odds given by its weight.
+   * `sg.weighted({ active: 8, banned: 1 })` → "active" about 8 times in 9.
+   */
+  weighted<K extends string>(weights: Record<K, number>): K {
+    const entries = (Object.entries(weights) as [K, number][]).filter(([, w]) => w > 0);
+    const total = entries.reduce((sum, [, w]) => sum + w, 0);
+    if (total <= 0) throw new Error("weighted() needs at least one weight above 0");
+    let r = this.rand() * total;
+    for (const [key, w] of entries) {
+      r -= w;
+      if (r < 0) return key;
+    }
+    return entries[entries.length - 1][0];
+  }
+
+  /** Version 4 UUID built from the seeded random, so it repeats with the seed. */
+  uuid(): string {
+    const b = Array.from({ length: 16 }, () => this.next(0, 256));
+    b[6] = (b[6] & 0x0f) | 0x40; // version 4
+    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+    const hex = b.map((x) => x.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
 
   // ── Generate seeded lists ──
 

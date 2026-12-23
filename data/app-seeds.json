@@ -81,6 +81,66 @@
       "jsonAuthor": "Kent Beck"
     },
     {
+      "jsonCategory": "motivational",
+      "jsonQuote": "The only way to do great work is to love what you do.",
+      "jsonAuthor": "Steve Jobs"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Stay hungry, stay foolish.",
+      "jsonAuthor": "Steve Jobs"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "The journey of a thousand miles begins with one step.",
+      "jsonAuthor": "Lao Tzu"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Knowledge is power.",
+      "jsonAuthor": "Francis Bacon"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away.",
+      "jsonAuthor": "Antoine de Saint-Exupéry"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "The best way to predict the future is to invent it.",
+      "jsonAuthor": "Alan Kay"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Not all those who wander are lost.",
+      "jsonAuthor": "J.R.R. Tolkien"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "All we have to decide is what to do with the time that is given us.",
+      "jsonAuthor": "J.R.R. Tolkien"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "It is our choices that show what we truly are, far more than our abilities.",
+      "jsonAuthor": "J.K. Rowling"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "The unexamined life is not worth living.",
+      "jsonAuthor": "Socrates"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Talk is cheap. Show me the code.",
+      "jsonAuthor": "Linus Torvalds"
+    },
+    {
+      "jsonCategory": "motivational",
+      "jsonQuote": "Programs must be written for people to read, and only incidentally for machines to execute.",
+      "jsonAuthor": "Harold Abelson"
+    },
+    {
       "jsonCategory": "islamic",
       "jsonQuote": "Knowledge is not what is memorized. Knowledge is what benefits.",
       "jsonAuthor": "Imam al-Shafi'i"
@@ -213,6 +273,16 @@
       "jsonCountry": "Finland",
       "jsonStreets": "Arkandiankatu, Liisankatu, Ruoholahdenkatu, Pohjoistranta, Eerikinkatu, Vauhtitie, Itainen Vaideki",
       "jsonCities": "Helsingfors, Espoo, Tampere, Vaanta, Oulu"
+    },
+    {
+      "jsonCountry": "Germany",
+      "jsonStreets": "Hauptstraße, Bahnhofstraße, Schulstraße, Gartenstraße, Lindenstraße, Kirchstraße, Bergstraße, Waldstraße",
+      "jsonCities": "Berlin, Hamburg, München, Köln, Frankfurt am Main, Stuttgart, Düsseldorf, Leipzig"
+    },
+    {
+      "jsonCountry": "USA",
+      "jsonStreets": "Main Street, Oak Street, Maple Avenue, Elm Street, Washington Avenue, Park Avenue, Pine Street, Cedar Lane",
+      "jsonCities": "New York, Los Angeles, Chicago, Houston, Phoenix, Philadelphia, San Diego, Seattle"
     }
   ],
   "Names": {
