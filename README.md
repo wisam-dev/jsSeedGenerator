@@ -109,3 +109,7 @@ Countries in the data: Sweden, Norway, Denmark, Finland, Germany, USA. Country n
 Edit `data/app-seeds.json` or pass your own object with the same shape (`Quotes`, `Latin`, `Addresses`, `Names`, `Domains`).
 Lists inside strings are comma-separated. A quote with a category that isn't `motivational` or `islamic` throws an error when the generator is created, so typos can't hide quotes.
 To add a country's zip and phone format, add it to `COUNTRY_FORMATS` in `src/seed-generator.ts`; countries without one use a generic format.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

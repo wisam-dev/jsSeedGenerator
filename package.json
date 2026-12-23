@@ -24,6 +24,7 @@
     "example": "tsx examples/example.ts",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
+  "license": "MIT",
   "keywords": [
     "seed",
     "fake",
